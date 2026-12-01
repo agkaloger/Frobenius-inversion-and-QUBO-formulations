@@ -58,8 +58,8 @@ def Foldy_Lax_QUBO(R,g1,g2,k):
         A[i][j]=1
         A[i+len(R)][j+len(R)]=-1
       else:
-        ReG[i][j]=g1[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)
-        ImG[i][j]=g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)
+        ReG[i][j]=(g1[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)-g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False))
+        ImG[i][j]=-(g1[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)+g2[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False))
         #G[i][j]=ReG[i][j]+1j*ImG[i][j]
         A[i][j]=ReG[i][j]
         A[i][j+len(R)]=ImG[i][j]
@@ -144,7 +144,7 @@ def Scattering_Coefficients(number,type,alpha):
   if type=='spheres':
     g=np.zeros([int(number),2])
     for i in range(int(number)):
-      g[i]=np.array([0.5*(np.cos(2*alpha)-1),-0.5*(np.sin(2*alpha)+1)])
+      g[i]=np.array([0.5*(np.cos(2*alpha)-1),-0.5*np.sin(2*alpha)])
   return g
 
 #Returns the reduced QUBO systems
