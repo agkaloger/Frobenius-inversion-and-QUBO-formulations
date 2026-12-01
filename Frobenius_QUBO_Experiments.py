@@ -87,16 +87,17 @@ def Foldy_Lax_QUBO_Imaginary(R,g2,k):
         ImG[i][j]=g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)
   return ImG
 
-def QUBO_solution(A,b,N1,N2):
-  QQ=QUBO_Matrix(A,b,N1,N2)
-  q=QQ[0]
-  sampleset=SimulatedAnnealingSampler().sample_qubo(QQ[1])
-  # Extract the best sample as a standard 1D numpy array
-  best_sample = sampleset.record.sample[0]
-  u=np.zeros(len(b))
-  for i in range(len(b)):
-    u[i]=np.dot(best_sample,q[i])
-  return u
+def QUBO_solution(A, b, N1, N2, seed=None):
+    q, QQ = QUBO_Matrix(A, b, N1, N2)
+    sampler = SimulatedAnnealingSampler()
+    sampleset = sampler.sample_qubo(QQ, num_reads=1, seed=seed)
+    beta_range_used = sampleset.info['beta_range']
+    energy = sampleset.first.energy
+    best_sample = sampleset.first.sample
+    u = np.zeros(len(b))
+    for i in range(len(b)):
+        u[i] = np.dot(np.array([best_sample[j] for j in range(len(best_sample))]),q[i])
+    return u, energy, beta_range_used
 #Computes the vector evaluating the incident field at locations r=[r_1,...,r_N].
 #k is the wavenumber of the medium.
 #type can be either 'plane' and in that case a is the vector dictating the direction of the plane wave
