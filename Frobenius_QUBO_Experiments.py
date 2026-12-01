@@ -74,7 +74,7 @@ def Foldy_Lax_QUBO_Real(R,g1,k):
       if i==j:
         ReG[i][j]=1
       else:
-        ReG[i][j]=g1[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)
+        ReG[i][j]=g1[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)-g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)
   return ReG
 
 def Foldy_Lax_QUBO_Imaginary(R,g2,k):
@@ -84,7 +84,7 @@ def Foldy_Lax_QUBO_Imaginary(R,g2,k):
       if i==j:
         ImG[i][j]=0
       else:
-        ImG[i][j]=g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)
+        ImG[i][j]=-(g1[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)+g2[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False))
   return ImG
 
 def QUBO_solution(A, b, N1, N2, seed=None):
