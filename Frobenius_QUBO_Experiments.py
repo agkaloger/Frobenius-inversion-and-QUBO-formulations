@@ -164,8 +164,7 @@ def Reduced_QUBO_vector(X,Y,b):
   Ib=np.dot(np.matmul(Y,np.linalg.inv(X)),Reb)-Imb
   return Rb,Ib
 #Returns the QUBO solution by means of the reduced system
-#number is the number of scatterers, type1 refers to the cluster's topology
-#distance refers to the qube withing the cluster lies.
+#r is a vector containing the scatterer configuration (number of scatterers, cluster's topology, distance that refers to the qube withing the cluster lies).
 #a refers to the source of incidence: point-source location (spherical wave incidence)
 #or direction of propagation (plane wave incidence)
 #k is the wavenumber of the medium that contains the source of incidence
@@ -175,9 +174,7 @@ def Reduced_QUBO_vector(X,Y,b):
 #N1 refers to the number of integer qubits, N2 refers to the number of fractional qubits
 #Returns: the quantum-obtained solution, the exact solution, the error between the quantum and the classical solution
 #the locations of the scatterers and the vector containing the evaluations of the incident field on the scatterers' locations.
-def Quantum_Foldy_Lax_solution(number,distance,type1,a,k,type2,R,type3,N1,N2):
-  r=Scatterers(number,distance,type1)
-  b=Incident(r,a,k,type2)
+def Quantum_Foldy_Lax_solution(r,b,a,k,type2,R,type3,N1,N2):
   g1=np.transpose(Scattering_Coefficients(len(b),type3,k*R))[0]
   g2=np.transpose(Scattering_Coefficients(len(b),type3,k*R))[1]
   A=Foldy_Lax_QUBO(r,g1,g2,k)
