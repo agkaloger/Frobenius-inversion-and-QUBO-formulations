@@ -56,15 +56,15 @@ def Foldy_Lax_QUBO(R,g1,g2,k):
         ImG[i][j]=0
         #G[i][j]=1
         A[i][j]=1
-        A[i+len(R)][j+len(R)]=-1
+        A[i+len(R)][j+len(R)]=1
       else:
-        ReG[i][j]=(g1[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)-g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False))
+        ReG[i][j]=-(g1[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)-g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False))
         ImG[i][j]=-(g1[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)+g2[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False))
         #G[i][j]=ReG[i][j]+1j*ImG[i][j]
         A[i][j]=ReG[i][j]
-        A[i][j+len(R)]=ImG[i][j]
+        A[i][j+len(R)]=-ImG[i][j]
         A[i+len(R)][j]=ImG[i][j]
-        A[i+len(R)][j+len(R)]=-ReG[i][j]
+        A[i+len(R)][j+len(R)]=ReG[i][j]
   return A
 
 def Foldy_Lax_QUBO_Real(R,g1,g2,k):
@@ -74,7 +74,7 @@ def Foldy_Lax_QUBO_Real(R,g1,g2,k):
       if i==j:
         ReG[i][j]=1
       else:
-        ReG[i][j]=g1[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)-g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)
+        ReG[i][j]=-(g1[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)-g2[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False))
   return ReG
 
 def Foldy_Lax_QUBO_Imaginary(R,g1,g2,k):
@@ -87,10 +87,10 @@ def Foldy_Lax_QUBO_Imaginary(R,g1,g2,k):
         ImG[i][j]=-(g1[j]*scipy.special.spherical_yn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False)+g2[j]*scipy.special.spherical_jn(0,k*np.linalg.norm(R[i]-R[j]),derivative=False))
   return ImG
 
-def QUBO_solution(A, b, N1, N2, seed=None):
+def QUBO_solution(A, b, N1, N2, seed=None, num_reads=None):
     q, QQ = QUBO_Matrix(A, b, N1, N2)
     sampler = SimulatedAnnealingSampler()
-    sampleset = sampler.sample_qubo(QQ, num_reads=6, seed=seed)
+    sampleset = sampler.sample_qubo(QQ, num_reads=num_reads, seed=seed)
     beta_range_used = sampleset.info['beta_range']
     energy = sampleset.first.energy
     best_sample = sampleset.first.sample
@@ -161,7 +161,7 @@ def Reduced_QUBO_vector(X,Y,b):
     Reb[i]=b[i]
     Imb[i]=b[i+int(len(b)/2)]
   Rb=Reb+np.dot(np.matmul(Y,np.linalg.inv(X)),Imb)
-  Ib=np.dot(np.matmul(Y,np.linalg.inv(X)),Reb)-Imb
+  Ib=-(np.dot(np.matmul(Y,np.linalg.inv(X)),Reb)-Imb)
   return Rb,Ib
 #Returns the QUBO solution by means of the reduced system
 #r is a vector containing the scatterer configuration (number of scatterers, cluster's topology, distance that refers to the qube withing the cluster lies).
@@ -174,9 +174,9 @@ def Reduced_QUBO_vector(X,Y,b):
 #N1 refers to the number of integer qubits, N2 refers to the number of fractional qubits
 #Returns: the quantum-obtained solution, the exact solution, the error between the quantum and the classical solution
 #the locations of the scatterers and the vector containing the evaluations of the incident field on the scatterers' locations.
-def Quantum_Foldy_Lax_solution_total(r, b, g1, g2, k, N1, N2,seed_sol=None):
+def Quantum_Foldy_Lax_solution_total(r, b, g1, g2, k, N1, N2,seed_sol=None,reads=None):
     A = Foldy_Lax_QUBO(r,g1,g2,k)
-    Sol, energy_sol, beta_sol= QUBO_solution(A,b,N1,N2,seed_sol)
+    Sol, energy_sol, beta_sol= QUBO_solution(A,b,N1,N2,seed_sol,reads)
     return np.array([Sol[i] for i in range(len(Sol))]), energy_sol,beta_sol,r,b
 
 def Quantum_Foldy_Lax_solution_exact(r, b, g1, g2, k):
@@ -184,11 +184,11 @@ def Quantum_Foldy_Lax_solution_exact(r, b, g1, g2, k):
     x = np.linalg.solve(A,b)
     return np.array([x[i]+1j*x[i+int(len(x)/2)] for i in range(int(len(x)/2))])
 
-def Quantum_Foldy_Lax_solution_real_imag(r, b, g1, g2, k, N1, N2, seed_re=None, seed_im=None):
+def Quantum_Foldy_Lax_solution_real_imag(r, b, g1, g2, k, N1, N2, seed_re=None, seed_im=None,reads=None):
     Msyn, ReG, ImG = Reduced_QUBO(r,g1,g2,k)
     Rb, Ib = Reduced_QUBO_vector(ReG,ImG,b)
-    Rex, energy_re, beta_re = QUBO_solution(Msyn,Rb,N1,N2,seed_re)
-    Imx, energy_im, beta_im = QUBO_solution(Msyn,Ib,N1,N2,seed_im)
+    Rex, energy_re, beta_re = QUBO_solution(Msyn,Rb,N1,N2,seed_re,reads)
+    Imx, energy_im, beta_im = QUBO_solution(Msyn,Ib,N1,N2,seed_im,reads)
 
     return np.array([Rex[i] for i in range(len(Rex))]), np.array([Imx[i] for i in range(len(Imx))]), energy_re,energy_im, beta_re,beta_im,r,b
 
@@ -197,7 +197,11 @@ def Quantum_Foldy_Lax_solution_real_imag(r, b, g1, g2, k, N1, N2, seed_re=None, 
 u_len = 10
 k=1.5#Eletric radius k_0a
 a=np.array([-np.sqrt(3)/2,0,1/2])#Plane wave excitation
-# We will store the average beta scalar or start-range value
+kk=0.001
+Nos=[4,10,25,100]#Table 1
+taus=[2,5,10,20]#Table 1
+direct=np.zeros([4,4])#Table 1
+approx=np.zeros([4,4])#Table 1
 solsa=np.zeros([10,100])#Fig 1-3
 solsb=np.zeros([10,100])#Figs 1-3
 errorR=np.zeros([10,100])#Figs 1-3
@@ -247,8 +251,8 @@ sols9=np.zeros([5,100])#Fig 8a-8b
 perc9A=np.zeros([5,100])#Fig 8a-8b
 percsA=np.zeros([7,5])#p.Fig 8a-8b
 sols10=np.zeros([10,100])#Fig 8c-8d
-perc10A=np.zeros([5,100])#Fig 8c-8d
-percsAA=np.zeros([7,5])#Fig 8c-8d
+perc10A=np.zeros([10,100])#Fig 8c-8d
+percsAA=np.zeros([7,10])#Fig 8c-8d
 times_decoupled=np.zeros(7)# Fig 9, Table 4
 times_coupled=np.zeros(7)# Fig 9, Table 4
 sols11=np.zeros([10,100])#Fig 10a-10c
@@ -268,8 +272,10 @@ qubits=np.array([10+m for m in range(1,9)])#Fig 4
 simulations=np.linspace(1,100,100)#Figs 6-7
 iters=np.array([50*k for k in range(1,7)])#Fig 8
 qubitses=np.array([10+m for m in range(2,9)])#Fig 9
-times_decoupled=np.zeros(7)
-times_original=np.zeros(7)
+times_decoupled_8=np.zeros(7)
+times_original_8=np.zeros(7)
+times_decoupled_5=np.zeros(7)
+times_original_5=np.zeros(7)
 conds=np.zeros(100)
 condsSchur=np.zeros(100)
 #=========================GEOMETRIES AND INCIDENT FIELDS========================#
@@ -289,16 +295,30 @@ b6=np.array([Incident(r6[j],a,k,'plane') for j in range(100)])# Figs 4d-4c
 R=0.001
 g1=np.array([np.transpose(Scattering_Coefficients(len(b[j]),'spheres',k*R))[0] for j in range(100)])
 g2=np.array([np.transpose(Scattering_Coefficients(len(b[j]),'spheres',k*R))[1] for j in range(100)])
-g12=np.array([np.transpose(Scattering_Coefficients(len(b2[j]),'spheres',k*R))[0] for j in range(100)])# Figs 4a-4b
+g21=np.array([np.transpose(Scattering_Coefficients(len(b2[j]),'spheres',k*R))[0] for j in range(100)])# Figs 4a-4b
 g22=np.array([np.transpose(Scattering_Coefficients(len(b2[j]),'spheres',k*R))[1] for j in range(100)])# Figs 4a-4b
-g13=np.array([np.transpose(Scattering_Coefficients(len(b3[j]),'spheres',k*R))[0] for j in range(100)])# Figs 4a-4b
-g23=np.array([np.transpose(Scattering_Coefficients(len(b3[j]),'spheres',k*R))[1] for j in range(100)])# Figs 4a-4b
+g31=np.array([np.transpose(Scattering_Coefficients(len(b3[j]),'spheres',k*R))[0] for j in range(100)])# Figs 4a-4b
+g32=np.array([np.transpose(Scattering_Coefficients(len(b3[j]),'spheres',k*R))[1] for j in range(100)])# Figs 4a-4b
 g41=np.array([np.transpose(Scattering_Coefficients(len(b4[j]),'spheres',k*R))[0] for j in range(100)])# Figs 4d-4c
 g42=np.array([np.transpose(Scattering_Coefficients(len(b4[j]),'spheres',k*R))[1] for j in range(100)])# Figs 4d-4c
 g51=np.array([np.transpose(Scattering_Coefficients(len(b5[j]),'spheres',k*R))[0] for j in range(100)])# Figs 4d-4c
 g52=np.array([np.transpose(Scattering_Coefficients(len(b5[j]),'spheres',k*R))[1] for j in range(100)])# Figs 4d-4c
 g61=np.array([np.transpose(Scattering_Coefficients(len(b6[j]),'spheres',k*R))[0] for j in range(100)])# Figs 4d-4c
 g62=np.array([np.transpose(Scattering_Coefficients(len(b6[j]),'spheres',k*R))[1] for j in range(100)])# Figs 4d-4c
+
+#====================================TABLE 1====================================#
+
+for t in range(4):
+  f1=scipy.special.spherical_jn(0,k)*math.cos(kk*(taus[t]-1))/taus[t]
+  f2=scipy.special.spherical_jn(0,k)*math.sin(kk*(taus[t]-1))/taus[t]
+  for N in range(4):
+    denom=(1-f1)*(1+(Nos[N]-1)*f1)
+    alpha=1+((Nos[N]-1)*f2**2)/denom
+    beta=f1+(f2**2*(Nos[N]-2-(Nos[N]-1)*f1))/denom
+    alef=abs(alpha+beta*(Nos[N]-1))/abs(alpha-beta)
+    direct[t][N]=max(alef,1/alef)#Direct computation eq.~(73)
+    approx[t][N]=(taus[t]-1+Nos[N])/(taus[t]-1)#Approximation eq.~(86)
+print(approx,direct)
 
 #==================================FIGURES 1-3==================================#
 
@@ -307,7 +327,7 @@ for j in range(100):
   # Quantum solution for each geometry/incidence configuration
   A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
   x=np.linalg.solve(A,b[j])
-  res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,18,seed_re=1331, seed_im=1331)
+  res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,18,seed_re=1331, seed_im=1331,reads=8)
   SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
   # Energy and beta range storage
   energyR[j] = en_re
@@ -319,15 +339,15 @@ for j in range(100):
     solsa[i][j]=SolutionR[i]
     solsb[i][j]=SolutionI[i]
     errorR[i][j]=np.linalg.norm(SolutionR[i]-x[i])#/np.linalg.norm(x[i]-b[j][i])
-    errorI[i][j]=np.linalg.norm(SolutionI[i]-x[i+10])
-    avgRe[i]=-np.log10(np.average((errorR)[i]))
-    avgIm[i]=-np.log10(np.average((errorI)[i]))
-    stRe[i]=-np.log10(np.std(errorR[i]))
-    stIm[i]=-np.log10(np.std(errorI[i]))
-    Re18[j]=-np.log10(np.average(np.transpose(errorR)[j]))
-    Im18[j]=-np.log10(np.average(np.transpose(errorI)[j]))
-    bestRe[j]=-np.log10(np.std(np.transpose(errorR)[j]))
-    bestIm[j]=-np.log10(np.std(np.transpose(errorI)[j]))
+    errorI[i][j]=np.linalg.norm(SolutionI[i]-x[i+10])#/np.linalg.norm(x[i+10]-b[j][i+10])
+avgRe=-np.log10(np.average(errorR, axis=1))
+avgIm=-np.log10(np.average(errorI, axis=1))
+stRe=-np.log10(np.std(errorR, axis=1))
+stIm=-np.log10(np.std(errorI, axis=1))
+Re18=-np.log10(np.average(errorR, axis=0))
+Im18=-np.log10(np.average(errorI, axis=0))
+bestRe=-np.log10(np.std(errorR, axis=0))
+bestIm=-np.log10(np.std(errorI, axis=0))
 st=time.time()
 
 print(st-et)
@@ -340,6 +360,7 @@ plt.scatter(variables,avgRe,color='b',label='real part')
 plt.scatter(variables,avgIm,color='r',label='imaginary part')
 plt.xlabel('Scattered fields',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Average', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -351,6 +372,7 @@ plt.scatter(variables,stRe,color='b',label='real part')
 plt.scatter(variables,stIm,color='r',label='imaginary part')
 plt.xlabel('Scattered fields',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Standard deviation', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -362,6 +384,7 @@ plt.scatter(simulations,Re18,color='b',label='real part')
 plt.scatter(simulations,Im18,color='r',label='imaginary part')
 plt.xlabel('Configurations',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Average', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -371,8 +394,9 @@ plt.show()
 #Figure 2b
 plt.scatter(simulations,bestRe,color='b',label='real part')
 plt.scatter(simulations,bestIm,color='r',label='imaginary part')
-plt.xlabel('Scattered fields',fontsize='18')
+plt.xlabel('Configurations',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Standard deviation', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -396,19 +420,22 @@ plt.show()
 # Figures 4a-4b
 et6=time.time()
 for m in range(1,9):
+  sols1=np.zeros([10,100])
+  sols2=np.zeros([8,100])
+  sols3=np.zeros([5,100])
   for j in range(100):
     A1=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
     x1=np.linalg.solve(A1,b[j])
-    A2=Foldy_Lax_QUBO(r2[j],g12[j],g22[j],k)
+    A2=Foldy_Lax_QUBO(r2[j],g21[j],g22[j],k)
     x2=np.linalg.solve(A2,b2[j])
-    A3=Foldy_Lax_QUBO(r3[j],g13[j],g23[j],k)
+    A3=Foldy_Lax_QUBO(r3[j],g31[j],g32[j],k)
     x3=np.linalg.solve(A3,b3[j])
-    res1 = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,10+m,seed_re=1331, seed_im=1331)
-    SolutionR1, SolutionI1, en_re1, en_im1, b_re1, b_im1 = res1[0], res1[1], res1[2], res1[3], res1[4], res1[5]
-    res2 = Quantum_Foldy_Lax_solution_real_imag(r2[j],b2[j],g12[j],g22[j],k,1,10+m,seed_re=1331, seed_im=1331)
-    SolutionR2, SolutionI2, en_re2, en_im2, b_re2, b_im2 = res2[0], res2[1], res2[2], res2[3], res2[4], res2[5]
-    res3 = Quantum_Foldy_Lax_solution_real_imag(r3[j],b3[j],g13[j],g23[j],k,1,10+m,seed_re=1331, seed_im=1331)
-    SolutionR3, SolutionI3, en_re3, en_im3, b_re3, b_im3 = res3[0], res3[1], res3[2], res3[3], res3[4], res3[5]
+    res1 = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,10+m,seed_re=1331, seed_im=1331,reads=8)
+    SolutionR1, SolutionI1 = res1[0], res1[1]
+    res2 = Quantum_Foldy_Lax_solution_real_imag(r2[j],b2[j],g21[j],g22[j],k,1,10+m,seed_re=1331, seed_im=1331,reads=8)
+    SolutionR2, SolutionI2 = res2[0], res2[1]
+    res3 = Quantum_Foldy_Lax_solution_real_imag(r3[j],b3[j],g31[j],g32[j],k,1,10+m,seed_re=1331, seed_im=1331,reads=8)
+    SolutionR3, SolutionI3 = res3[0], res3[1]
     for i in range(10):
       sols1[i][j]=abs(SolutionR1[i]+1j*SolutionI1[i]-x1[i]-1j*x1[i+10])
     for ii in range(8):
@@ -431,6 +458,7 @@ plt.scatter(qubits,avg2,color='r',label='8 scatterers',marker="x")
 plt.scatter(qubits,avg1,color='orange',label='10 scatterers',marker="*")
 plt.xlabel('Fractional qubits',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Average', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -444,63 +472,7 @@ plt.scatter(qubits,mins2,color='r',label='8 scatterers',marker="x")
 plt.scatter(qubits,mins1,color='orange',label='10 scatterers',marker="*")
 plt.xlabel('Fractional qubits',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
-plt.xticks(fontsize='15')
-plt.yticks(fontsize='15')
-plt.legend(loc='best', ncols=2, fontsize='14')
-plt.grid()
-plt.show()
-
-# Figures 4c-4d
-et6=time.time()
-for m in range(1,9):
-  for j in range(100):
-    A1=Foldy_Lax_QUBO(r4[j],g41[j],g42[j],k)
-    x1=np.linalg.solve(A1,b4[j])
-    A2=Foldy_Lax_QUBO(r5[j],g51[j],g52[j],k)
-    x2=np.linalg.solve(A2,b5[j])
-    A3=Foldy_Lax_QUBO(r6[j],g61[j],g62[j],k)
-    x3=np.linalg.solve(A3,b6[j])
-    res1 = Quantum_Foldy_Lax_solution_real_imag(r4[j],b4[j],g41[j],g42[j],k,1,10+m,seed_re=1331, seed_im=1331)
-    SolutionR1, SolutionI1, en_re1, en_im1, b_re1, b_im1 = res1[0], res1[1], res1[2], res1[3], res1[4], res1[5]
-    res2 = Quantum_Foldy_Lax_solution_real_imag(r5[j],b5[j],g51[j],g52[j],k,1,10+m,seed_re=1331, seed_im=1331)
-    SolutionR2, SolutionI2, en_re2, en_im2, b_re2, b_im2 = res2[0], res2[1], res2[2], res2[3], res2[4], res2[5]
-    res3 = Quantum_Foldy_Lax_solution_real_imag(r6[j],b6[j],g61[j],g62[j],k,1,10+m,seed_re=1331, seed_im=1331)
-    SolutionR3, SolutionI3, en_re3, en_im3, b_re3, b_im3 = res3[0], res3[1], res3[2], res3[3], res3[4], res3[5]
-    for i in range(25):
-      sols41[i][j]=abs(SolutionR1[i]+1j*SolutionI1[i]-x1[i]-1j*x1[i+10])
-    for ii in range(20):
-      sols42[ii][j]=abs(SolutionR2[ii]+1j*SolutionI2[ii]-x2[ii]-1j*x2[ii+8])
-    for iii in range(15):
-      sols43[iii][j]=abs(SolutionR3[iii]+1j*SolutionI3[iii]-x3[iii]-1j*x3[iii+5])
-    avg41[m-1]=-np.log10(np.average(sols41))
-    mins41[m-1]=-np.log10(np.std(sols41))
-    avg42[m-1]=-np.log10(np.average(sols42))
-    mins42[m-1]=-np.log10(np.std(sols42))
-    avg43[m-1]=-np.log10(np.average(sols43))
-    mins43[m-1]=-np.log10(np.std(sols43))
-st6=time.time()
-print(st6-et6)
-
-# Figure 4c
-
-plt.scatter(qubits,avg43,color='b',label='15 scatterers',marker="o")
-plt.scatter(qubits,avg42,color='r',label='20 scatterers',marker="x")
-plt.scatter(qubits,avg41,color='orange',label='25 scatterers',marker="*")
-plt.xlabel('Fractional qubits',fontsize='18')
-plt.ylabel('Order of Precision',fontsize='18')
-plt.xticks(fontsize='15')
-plt.yticks(fontsize='15')
-plt.legend(loc='best', ncols=2, fontsize='14')
-plt.grid()
-plt.show()
-
-# Figure 4d
-
-plt.scatter(qubits,mins43,color='b',label='15 scatterers',marker="o")
-plt.scatter(qubits,mins42,color='r',label='20 scatterers',marker="x")
-plt.scatter(qubits,mins41,color='orange',label='25 scatterers',marker="*")
-plt.xlabel('Fractional qubits',fontsize='18')
-plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Standard deviation', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -514,15 +486,16 @@ plt.show()
 et7=time.time()
 for n in range(3,7):
   q=int(3*n+1+(n-1)//3)
+  sols4=np.zeros([10,100])
   for j in range(100):
     A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
     x=np.linalg.solve(A,b[j])
-    res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,q,seed_re=1331, seed_im=1331)
-    SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
+    res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,q,seed_re=1331, seed_im=1331,reads=8)
+    SolutionR, SolutionI = res[0], res[1]
     for i in range(10):
-      sols4[i][j]=abs(np.linalg.norm(SolutionR[i]+1j*SolutionI[i]-b[j][i]-1j*b[j][i+10])-np.linalg.norm(x[i]+1j*x[i+10]-b[j][i]-1j*b[j][i+10]))
-      avg4[n-3][i]=-np.log10(np.average(sols4[i,:j+1]))
-      mins4[n-3][i]=-np.log10(np.std(sols4[i,:j+1]))
+      sols4[i][j]=np.linalg.norm(SolutionR[i]+1j*SolutionI[i]-x[i]-1j*x[i+10])
+    avg4[n-3]=-np.log10(np.average(sols4, axis=1))
+    mins4[n-3]=-np.log10(np.std(sols4, axis=1))
 st7=time.time()
 print(st7-et7)
 
@@ -534,6 +507,7 @@ plt.scatter(variables,avg4[2],label='$n=5$')
 plt.scatter(variables,avg4[3],label='$n=6$')
 plt.xlabel('Scattered field',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Average', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -548,6 +522,7 @@ plt.scatter(variables,mins4[2],label='$n=5$')
 plt.scatter(variables,mins4[3],label='$n=6$')
 plt.xlabel('Scattered field',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Standard deviation', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -560,11 +535,11 @@ et8=time.time()
 for j in range(100):
   A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
   x=np.linalg.solve(A,b[j])
-  res10 = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,10,seed_re=1331, seed_im=1331)
+  res10 = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,10,seed_re=1331, seed_im=1331,reads=8)
   SolutionR10, SolutionI10, en_re10, en_im10, b_re10, b_im10 = res10[0], res10[1], res10[2], res10[3], res10[4], res10[5]
-  res13 = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,13,seed_re=1331, seed_im=1331)
+  res13 = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,13,seed_re=1331, seed_im=1331,reads=8)
   SolutionR13, SolutionI13, en_re13, en_im13, b_re13, b_im16 = res13[0], res13[1], res13[2], res13[3], res13[4], res13[5]
-  res16 = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,16,seed_re=1331, seed_im=1331)
+  res16 = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,16,seed_re=1331, seed_im=1331,reads=8)
   SolutionR16, SolutionI16, en_re16, en_im16, b_re13, b_im16 = res16[0], res16[1], res16[2], res16[3], res16[4], res16[5]
   avg10q[j]=-np.log10(np.average(np.array([abs(SolutionR10[i]+1j*SolutionI10[i]-x[i]-1j*x[i+10]) for i in range(10)])))
   avg13q[j]=-np.log10(np.average(np.array([abs(SolutionR13[i]+1j*SolutionI13[i]-x[i]-1j*x[i+10]) for i in range(10)])))
@@ -582,6 +557,7 @@ plt.scatter(simulations,avg13q,color='r',label='13 qubits')
 plt.scatter(simulations,avg16q,color='orange',label='16 qubits')
 plt.xlabel('Configurations',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Average', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -595,6 +571,7 @@ plt.scatter(simulations,mins13,color='r',label='13 qubits')
 plt.scatter(simulations,mins16,color='orange',label='16 qubits')
 plt.xlabel('Configurations',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('Standard deviation', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -606,26 +583,23 @@ plt.show()
 # Figure 7
 
 et9=time.time()
+np.random.seed(1331)
+rf7=np.array([Scatterers(10,2,'sphere') for _ in range(300)])
+bf7=np.array([Incident(rf7[j],a,k,'plane') for j in range(300)])
+g1f7=np.array([Scattering_Coefficients(10,'spheres',k*R)[:, 0] for _ in range(300)])
+g2f7=np.array([Scattering_Coefficients(10,'spheres',k*R)[:, 1] for _ in range(300)])
 for k_val in range(1,7):
-  np.random.seed(1331)
   sols=np.zeros([50*k_val,10])
   for j in range(50*k_val):
-    r=np.array([Scatterers(10,2,'sphere') for el in range(50*k_val)])
-    b=np.array([Incident(r[j],a,k,'plane') for j in range(50*k_val)])
-    g1=np.array([np.transpose(Scattering_Coefficients(len(b[j]),'spheres',k*R))[0] for j in range(50*k_val)])
-    g2=np.array([np.transpose(Scattering_Coefficients(len(b[j]),'spheres',k*R))[1] for j in range(50*k_val)])
-    A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
-    x=np.linalg.solve(A,b[j])
-    res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,18,seed_re=1331, seed_im=1331)
+    A=Foldy_Lax_QUBO(rf7[j],g1f7[j],g2f7[j],k)
+    x=np.linalg.solve(A,bf7[j])
+    res = Quantum_Foldy_Lax_solution_real_imag(rf7[j],bf7[j],g1f7[j],g2f7[j],k,1,18,seed_re=1331, seed_im=1331,reads=8)
     SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
-    for i in range(10):
-      sols[j][i]=abs(SolutionR[i]+1j*SolutionI[i]-x[i]-1j*x[i+10])
-  for i in range(10):
-    avg8[i][k_val-1]=-np.log10(np.average(sols[:, i]))
-    mins8[i][k_val-1]=-np.log10(np.std(sols[:, i]))
+    sols[j]=abs(SolutionR+1j*SolutionI-x[:10]-1j*x[10:])
+  avg8[:,k_val-1]=-np.log10(np.average(sols, axis=0))
 st9=time.time()
 print(st9-et9)
-# Figure 7a-7b (for 7b we set num_reads=3 in QUBO_Solution)
+# Figure 7a-7b (for 7b we set num_reads=5)
 plt.scatter(iters,avg8[0],label='$u_1$')
 plt.scatter(iters,avg8[1],label='$u_2$')
 plt.scatter(iters,avg8[2],label='$u_3$')
@@ -638,6 +612,8 @@ plt.scatter(iters,avg8[8],label='$u_9$')
 plt.scatter(iters,avg8[9],label='$u_{10}$')
 plt.xlabel('Configurations',fontsize='18')
 plt.ylabel('Order of Precision',fontsize='18')
+plt.title('8 reads', fontsize='14')
+#plt.title('5 reads', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', ncols=2, fontsize='14')
@@ -650,10 +626,11 @@ plt.show()
 
 et8=time.time()
 for m in range(2,9):
+  perc9A=np.zeros([5,100])
   for j in range(100):
-    A=Foldy_Lax_QUBO(r3[j],g13[j],g23[j],k)
+    A=Foldy_Lax_QUBO(r3[j],g31[j],g32[j],k)
     x=np.linalg.solve(A,b3[j])
-    res = Quantum_Foldy_Lax_solution_real_imag(r3[j],b3[j],g13[j],g23[j],k,1,10+m,seed_re=1331, seed_im=1331)
+    res = Quantum_Foldy_Lax_solution_real_imag(r3[j],b3[j],g31[j],g32[j],k,1,10+m,seed_re=1331, seed_im=1331,reads=8)
     SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
     for i in range(5):
 
@@ -668,11 +645,11 @@ for m in range(2,9):
         perc9A[i][j]=1
 
       #Figures 8b
-      #if sols9[i][j]<10**(-3):
+      #if sols9[i][j]<2*10**(-2):
        # perc9A[i][j]=1
       else:
         continue
-      percsA[m-2][i]=np.average(perc9A[i])
+  percsA[m-2]=np.average(perc9A,axis=1)
 st8=time.time()
 print(st8-et8)
 plt.scatter(qubitses,np.transpose(percsA)[0],color='b',label='$u_1$')
@@ -681,7 +658,9 @@ plt.scatter(qubitses,np.transpose(percsA)[2],color='cyan',label='$u_3$')
 plt.scatter(qubitses,np.transpose(percsA)[3],color='purple',label='$u_4$')
 plt.scatter(qubitses,np.transpose(percsA)[4],color='orange',label='$u_5$')
 plt.xlabel('Fractional qubits',fontsize='18')
-plt.ylabel('Below treshold ratio',fontsize='18')
+plt.ylabel('Success probability',fontsize='18')
+plt.title('Absolute error - 5 scatterers', fontsize='14')
+#plt.title('Relative error - 5 scatterers', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', fontsize='14')
@@ -694,10 +673,11 @@ g2=np.array([np.transpose(Scattering_Coefficients(len(b[j]),'spheres',k*R))[1] f
 
 et11=time.time()
 for m in range(2,9):
+  perc10A=np.zeros([10,100])
   for j in range(100):
     A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
     x=np.linalg.solve(A,b[j])
-    res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,10+m,seed_re=1331, seed_im=1331)
+    res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,10+m,seed_re=1331, seed_im=1331,reads=8)
     SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
     for i in range(10):
       #Figures 8c
@@ -711,11 +691,11 @@ for m in range(2,9):
         perc10A[i][j]=1
 
       #Figures 8d
-      #if sols10[i][j]<10**(-3):
+      #if sols10[i][j]<2*10**(-2):
        # perc10A[i][j]=1
       else:
         continue
-      percsAA[m-2][i]=np.average(perc10A[i])
+  percsAA[m-2]=np.average(perc10A,axis=1)
 st11=time.time()
 print(st11-et11)
 plt.scatter(qubitses,np.transpose(percsAA)[0],color='b',label='$u_1$')
@@ -729,7 +709,9 @@ plt.scatter(qubitses,np.transpose(percsAA)[7],color='cyan',marker='*',label='$u_
 plt.scatter(qubitses,np.transpose(percsAA)[8],color='purple',marker='*',label='$u_9$')
 plt.scatter(qubitses,np.transpose(percsAA)[9],color='orange',marker='*',label='$u_{10}$')
 plt.xlabel('Fractional qubits',fontsize='18')
-plt.ylabel('Below treshold ratio',fontsize='18')
+plt.ylabel('Success probability',fontsize='18')
+plt.title('Absolute error - 10 scatterers', fontsize='14')
+#plt.title('Relative error - 10 scatterers', fontsize='14')
 plt.xticks(fontsize='15')
 plt.yticks(fontsize='15')
 plt.legend(loc='best', fontsize='14')
@@ -738,46 +720,156 @@ plt.show()
 
 #===================================FIGURE 9====================================#
 
-# Figure 9, Table 4
-# Changing num_reads from 3 to 6, produces the corresponding timestamps.
-for m in range(2,9):
-  et_decoupled=time.time()
-  for j in range(100):
-    res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,10+m,seed_re=1331, seed_im=1331)
-    SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
-  st_decoupled=time.time()
-  times_decoupled[m-2]=st_decoupled-et_decoupled
-print(times_decoupled)
+# Figure 9a, Table 4
 
 for m in range(2,9):
-  et_coupled=time.time()
-  for j in range(100):
-    res1 = Quantum_Foldy_Lax_solution_total(r[j],b[j],g1[j],g2[j],k,1,10+m,seed_sol=1331)
+  et_decoupled_8=time.time()
+  for j in range(10):
+    res = Quantum_Foldy_Lax_solution_real_imag(r[10*j],b[10*j],g1[10*j],g2[10*j],k,1,10+m,seed_re=1331, seed_im=1331,reads=8)
+    SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
+  st_decoupled_8=time.time()
+  times_decoupled_8[m-2]=(st_decoupled_8-et_decoupled_8)/10
+
+for m in range(2,9):
+  et_coupled_8=time.time()
+  for j in range(10):
+    res1 = Quantum_Foldy_Lax_solution_total(r[10*j],b[10*j],g1[10*j],g2[10*j],k,1,10+m,seed_sol=1331,reads=8)
     Solution1, en_re1, b_re1= res1[0], res1[1], res1[2]
-  st_coupled=time.time()
-  times_original[m-2]=st_coupled-et_coupled
-print(times_original)
+  st_coupled_8=time.time()
+  times_original_8[m-2]=(st_coupled_8-et_coupled_8)/10
+
+for m in range(2,9):
+  et_decoupled_5=time.time()
+  for j in range(10):
+    res = Quantum_Foldy_Lax_solution_real_imag(r[10*j],b[10*j],g1[10*j],g2[10*j],k,1,10+m,seed_re=1331, seed_im=1331,reads=5)
+    SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
+  st_decoupled_5=time.time()
+  times_decoupled_5[m-2]=(st_decoupled_5-et_decoupled_5)/10
+
+for m in range(2,9):
+  et_coupled_5=time.time()
+  for j in range(10):
+    res1 = Quantum_Foldy_Lax_solution_total(r[10*j],b[10*j],g1[10*j],g2[10*j],k,1,10+m,seed_sol=1331,reads=5)
+    Solution1, en_re1, b_re1= res1[0], res1[1], res1[2]
+  st_coupled_5=time.time()
+  times_original_5[m-2]=(st_coupled_5-et_coupled_5)/10
+
+ms=np.linspace(12,18,7)
+plt.plot(ms,times_decoupled_5,color='b',label='decoupled system - 5 reads')
+plt.plot(ms,times_decoupled_8,color='b',linestyle='dashed',label='decoupled system - 8 reads')
+plt.plot(ms,times_original_5,color='r',label='original system - 5 reads')
+plt.plot(ms,times_original_8,color='r',linestyle='dashed',label='original system - 8 reads')
+plt.xlabel('Number of qubits',fontsize='14')
+plt.ylabel('Time (s) per configuration',fontsize='14')
+plt.grid(True)
+plt.legend(loc='best',fontsize='12')
+plt.show()
+
+#Table 4
+print(times_decoupled_5)#Decoupled 5 reads
+print(times_original_5)#Original 5 reads
+print(times_decoupled_8)#Decoupled 8 reads
+print(times_original_8)#Original 8 reads
+print(1-times_decoupled_8/times_original_8)#8 reads speedup
+print(1-times_decoupled_5/times_original_5)#5 reads speedup
+
+# Figure 9b, Table 5
+
+geom5=np.array([r3[10*j] for j in range(10)])
+geom10=np.array([r[10*j] for j in range(10)])
+geom15=np.array([r6[10*j] for j in range(10)])
+geom20=np.array([r5[10*j] for j in range(10)])
+geom25=np.array([r4[10*j] for j in range(10)])
+Incident5=np.array([b3[10*j] for j in range(10)])
+Incident10=np.array([b[10*j] for j in range(10)])
+Incident15=np.array([b6[10*j] for j in range(10)])
+Incident20=np.array([b5[10*j] for j in range(10)])
+Incident25=np.array([b4[10*j] for j in range(10)])
+GG51=np.array([g31[10*j] for j in range(10)])
+GG52=np.array([g32[10*j] for j in range(10)])
+GG101=np.array([g1[10*j] for j in range(10)])
+GG102=np.array([g2[10*j] for j in range(10)])
+GG151=np.array([g61[10*j] for j in range(10)])
+GG152=np.array([g62[10*j] for j in range(10)])
+GG201=np.array([g51[10*j] for j in range(10)])
+GG202=np.array([g52[10*j] for j in range(10)])
+GG251=np.array([g41[10*j] for j in range(10)])
+GG252=np.array([g42[10*j] for j in range(10)])
+Geoms=[geom5, geom10, geom15, geom20, geom25]
+Incidents=[Incident5, Incident10, Incident15, Incident20, Incident25]
+GG1s=[GG51, GG101, GG151, GG201, GG251]
+GG2s=[GG52, GG102, GG152, GG202, GG252]
+times_decoupled_5=np.zeros(5)
+times_decoupled_8=np.zeros(5)
+times_original_5=np.zeros(5)
+times_original_8=np.zeros(5)
+for p in range(5):
+  et_decoupled_5=time.time()
+  for jj in range(10):
+    res1 = Quantum_Foldy_Lax_solution_real_imag(Geoms[p][jj],Incidents[p][jj],GG1s[p][jj],GG2s[p][jj],k,1,18,seed_re=1331,seed_im=1331,reads=5)
+    Solution1= res1[0]+1j*res1[1]
+  st_decoupled_5=time.time()
+  times_decoupled_5[p]=(st_decoupled_5-et_decoupled_5)/10
+for p in range(5):
+  et_decoupled_8=time.time()
+  for jj in range(10):
+    res2 = Quantum_Foldy_Lax_solution_real_imag(Geoms[p][jj],Incidents[p][jj],GG1s[p][jj],GG2s[p][jj],k,1,18,seed_re=1331,seed_im=1331,reads=8)
+    Solution2= res2[0]+1j*res2[1]
+  st_decoupled_8=time.time()
+  times_decoupled_8[p]=(st_decoupled_8-et_decoupled_8)/10
+for p in range(5):
+  et_coupled_5=time.time()
+  for jj in range(10):
+    res3 = Quantum_Foldy_Lax_solution_total(Geoms[p][jj],Incidents[p][jj],GG1s[p][jj],GG2s[p][jj],k,1,18,seed_sol=1331,reads=5)
+    Solution3= res3[0]
+  st_coupled_5=time.time()
+  times_original_5[p]=(st_coupled_5-et_coupled_5)/10
+for p in range(5):
+  et_coupled_8=time.time()
+  for jj in range(10):
+    res4 = Quantum_Foldy_Lax_solution_total(Geoms[p][jj],Incidents[p][jj],GG1s[p][jj],GG2s[p][jj],k,1,18,seed_sol=1331,reads=8)
+    Solution4= res4[0]
+  st_coupled_8=time.time()
+  times_original_8[p]=(st_coupled_8-et_coupled_8)/10
+
+scatterers=np.array([5, 10, 15, 20, 25])
+plt.plot(scatterers, times_decoupled_5,color='b',label='decoupled system - 5 reads')
+plt.plot(scatterers, times_decoupled_8,color='b',linestyle='dashed',label='decoupled system - 8 reads')
+plt.plot(scatterers, times_original_5,color='r',label='original system - 5 reads')
+plt.plot(scatterers, times_original_8,color='r',linestyle='dashed',label='original system - 8 reads')
+plt.xlabel('Number of scatterers',fontsize='14')
+plt.ylabel('Time (s) per configuration',fontsize='14')
+plt.grid(True)
+plt.legend(loc='best',fontsize='12')
+plt.show()
+
+#Table 5
+
+print(times_decoupled_5)#Decoupled 5 reads
+print(times_decoupled_8)#Decoupled 8 reads
+print(times_original_5)#Original 5 reads
+print(times_original_8)#Original 8 reads
+print(1-times_decoupled_8/times_original_8)#8 reads speedup
+print(1-times_decoupled_5/times_original_5)#5 reads speedup
 
 #===================================FIGURE 10===================================#
 
-#Figures 10a-10b are produced by setting num_reads=3 in QUBO_solution,
-# while 10c-10d are produced by setting num_reads=6 in QUBO_solution
-
-# Figure 10a/10c - 16 fractional qubits
+# Figure 10c
+# Figure 10a is produced by setting reads=5
 
 et13=time.time()
 for j in range(100):
   A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
   x=np.linalg.solve(A,b[j])
-  res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,16,seed_re=1331, seed_im=1331)
+  res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,16,seed_re=1331, seed_im=1331,reads=8)
   SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
-  res1=Quantum_Foldy_Lax_solution_total(r[j],b[j],g1[j],g2[j],k,1,16,seed_sol=1331)
+  res1=Quantum_Foldy_Lax_solution_total(r[j],b[j],g1[j],g2[j],k,1,16,seed_sol=1331,reads=8)
   Solution, en_sol, b_sol = res1[0], res1[1], res1[2]
   for i in range(10):
     sols11[i][j]=abs(SolutionR[i]+1j*SolutionI[i]-x[i]-1j*x[i+10])
-    avg11[i]=-np.log10(np.average(sols1[i]))
+    avg11[i]=-np.log10(np.average(sols11[i]))
     sols12[i][j]=abs(Solution[i]+1j*Solution[i+10]-x[i]-1j*x[i+10])
-    avg12[i]=-np.log10(np.average(sols2[i]))
+    avg12[i]=-np.log10(np.average(sols12[i]))
 st13=time.time()
 print(st13-et13)
 plt.scatter(variables,avg11,color='b',label='decoupled system')
@@ -785,26 +877,29 @@ plt.scatter(variables,avg12,color='r',label='original system')
 plt.xticks(fontsize='14')
 plt.yticks(fontsize='14')
 plt.xlabel('Scattered field',fontsize='14')
-plt.ylabel('Average error',fontsize='14')
+plt.ylabel('Order of Precision',fontsize='14')
+plt.title('F=16, reads=8',fontsize='14')
+# plt.title('F=16, reads=5',fontsize='14')
 plt.grid(True)
 plt.legend(loc='best',fontsize='14')
 plt.show()
 
-# Figure 10b/10d - 18 fractional qubits
+# Figure 10d - 18 fractional qubits
+# Figure 10b is produced by setting reads=5
 
 et14=time.time()
 for j in range(100):
   A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
   x=np.linalg.solve(A,b[j])
-  res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,18,seed_re=1331, seed_im=1331)
+  res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,18,seed_re=1331, seed_im=1331,reads=8)
   SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
-  res1=Quantum_Foldy_Lax_solution_total(r[j],b[j],g1[j],g2[j],k,1,18,seed_sol=1331)
+  res1=Quantum_Foldy_Lax_solution_total(r[j],b[j],g1[j],g2[j],k,1,18,seed_sol=1331,reads=8)
   Solution, en_sol, b_sol = res1[0], res1[1], res1[2]
   for i in range(10):
     sols13[i][j]=abs(SolutionR[i]+1j*SolutionI[i]-x[i]-1j*x[i+10])
-    avg13[i]=-np.log10(np.average(sols1[i]))
+    avg13[i]=-np.log10(np.average(sols13[i]))
     sols14[i][j]=abs(Solution[i]+1j*Solution[i+10]-x[i]-1j*x[i+10])
-    avg14[i]=-np.log10(np.average(sols2[i]))
+    avg14[i]=-np.log10(np.average(sols14[i]))
 st14=time.time()
 print(st14-et14)
 plt.scatter(variables,avg13,color='b',label='decoupled system')
@@ -812,51 +907,54 @@ plt.scatter(variables,avg14,color='r',label='original system')
 plt.xticks(fontsize='14')
 plt.yticks(fontsize='14')
 plt.xlabel('Scattered field',fontsize='14')
-plt.ylabel('Average error',fontsize='14')
+plt.ylabel('Order of Precision',fontsize='14')
+plt.title('F=18, reads=8',fontsize='14')
+# plt.title('F=18, reads=5',fontsize='14')
 plt.grid(True)
 plt.legend(loc='best',fontsize='14')
 plt.show()
 
 #===================================FIGURE 11===================================#
 
-# Figures 11b-11d are produced by setting in res, res1 18 instead of 16
-# Figures 11a-11c are produced by setting num_reads=6 in QUBO_Solution
+# Figure 11a is produced by setting in res, res1 16 instead of 18 and by setting reads=5
+# Figure 11b is produced by setting reads=5
+# Figure 11c is produced by setting in res, res1 16 instead of 18
 
-# Figure 11a - 11c
+# Figure 11d
 et14=time.time()
 for j in range(100):
   A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
   x=np.linalg.solve(A,b[j])
-  res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,16,seed_re=1331, seed_im=1331)
+  res = Quantum_Foldy_Lax_solution_real_imag(r[j],b[j],g1[j],g2[j],k,1,18,seed_re=1331, seed_im=1331,reads=8)
   SolutionR, SolutionI, en_re, en_im, b_re, b_im = res[0], res[1], res[2], res[3], res[4], res[5]
-  res1=Quantum_Foldy_Lax_solution_total(r[j],b[j],g1[j],g2[j],k,1,16,seed_sol=1331)
+  res1=Quantum_Foldy_Lax_solution_total(r[j],b[j],g1[j],g2[j],k,1,18,seed_sol=1331,reads=8)
   Solution, en_sol, b_sol = res1[0], res1[1], res1[2]
   for i in range(10):
     sols15[i][j]=np.linalg.norm(SolutionR[i]+1j*SolutionI[i]-x[i]-1j*x[i+10])/np.linalg.norm(x[i]+1j*x[i+10]-b[j][i]-1j*b[j][i+10])
     sols16[i][j]=np.linalg.norm(Solution[i]+1j*Solution[i+10]-x[i]-1j*x[i+10])/np.linalg.norm(x[i]+1j*x[i+10]-b[j][i]-1j*b[j][i+10])
-    if sols15[i][j]<10**(-3):
+    if sols15[i][j]<2*10**(-2):
       perc9B[i][j]=1
-    else:
-      continue
-    if sols16[i][j]<10**(-3):
+    if sols16[i][j]<2*10**(-2):
       perc10B[i][j]=1
-    else:
-      continue
 percsB1=np.mean(perc9B,axis=1)
 percsB2=np.mean(perc10B,axis=1)
 st14=time.time()
 print(st14-et14)
-plt.scatter(variables,percsB1,color='b',label='decoupled')
-plt.scatter(variables,percsB2,color='r',label='coupled')
+plt.scatter(variables,percsB1,color='b',label='decoupled system')
+plt.scatter(variables,percsB2,color='r',label='original system')
 plt.xticks(fontsize='14')
 plt.yticks(fontsize='14')
 plt.xlabel('Scattered field',fontsize='14')
 plt.ylabel('Success probability',fontsize='14')
+plt.title('F=18, reads=8',fontsize='14')
+# plt.title('F=18, reads=5',fontsize='14')
+# plt.title('F=16, reads=8',fontsize='14')
+# plt.title('F=16, reads=5',fontsize='14')
 plt.grid(True)
 plt.legend(loc='best',fontsize='14')
 plt.show()
 
-#===================================TABLE 5=====================================#
+#===================================TABLE 6=====================================#
 
 for j in range(100):
   A=Foldy_Lax_QUBO(r[j],g1[j],g2[j],k)
